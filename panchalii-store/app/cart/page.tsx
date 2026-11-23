@@ -6,9 +6,10 @@ import { toast } from 'sonner';
 import { useCartStore } from '../../lib/stores/cart.store';
 import { errorMessage, inr, piecesLabel } from '../../lib/format';
 import { EmptyState, PageHeader, icons } from '../../components/ui';
+import { BUSINESS } from '../../lib/business';
 
-const FREE_SHIPPING = 999;
-const SHIPPING_FEE = 99;
+const FREE_SHIPPING = BUSINESS.freeShippingAbove;
+const SHIPPING_FEE = BUSINESS.shippingFee;
 
 export default function CartPage() {
   const { items, updateQty, removeItem, subtotal, itemCount, loadCart } = useCartStore();

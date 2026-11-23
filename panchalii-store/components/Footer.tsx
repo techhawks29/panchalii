@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BUSINESS } from '../lib/business';
 
 export default function Footer() {
   return (
@@ -20,7 +21,7 @@ export default function Footer() {
           <p className="text-[9px] font-body font-medium text-cream/40 uppercase tracking-[0.3em] mb-5">SHOP</p>
           <div className="w-6 h-px bg-gold mb-5" />
           <ul className="space-y-3">
-            {[['New Arrivals', '/shop?sort=newest'], ['Sarees', '/shop?category=sarees'], ['Silk', '/shop?category=silk'], ['Best Sellers', '/shop?featured=true'], ['All Collections', '/shop']].map(([l, h]) => (
+            {[['New Arrivals', '/shop?sort=newest'], ['Silk Sarees', '/shop?category=silk'], ['Handloom', '/shop?category=handloom'], ['Designer', '/shop?category=designer'], ['All Collections', '/shop']].map(([l, h]) => (
               <li key={h}><Link href={h} className="text-xs text-cream/50 hover:text-gold transition-colors font-body">{l}</Link></li>
             ))}
           </ul>
@@ -30,7 +31,7 @@ export default function Footer() {
           <p className="text-[9px] font-body font-medium text-cream/40 uppercase tracking-[0.3em] mb-5">HELP</p>
           <div className="w-6 h-px bg-gold mb-5" />
           <ul className="space-y-3">
-            {[['Track Your Order', '/account/orders'], ['Shipping & Delivery', '#'], ['Returns & Exchanges', '#'], ['Size Guide', '#'], ['Contact Support', '#']].map(([l, h]) => (
+            {[['Track Your Order', '/account/orders'], ['Shipping & Delivery', '/shipping'], ['Returns & Refunds', '/returns'], ['Our Story', '/our-story'], ['Contact Us', '/contact']].map(([l, h]) => (
               <li key={h}><Link href={h} className="text-xs text-cream/50 hover:text-gold transition-colors font-body">{l}</Link></li>
             ))}
           </ul>
@@ -51,8 +52,8 @@ export default function Footer() {
             <button type="submit" className="bg-gold text-bg-dark px-4 text-xs font-body font-medium hover:bg-gold-light transition-colors">→</button>
           </form>
           <div className="flex items-center gap-4 mt-6">
-            {[['IG', '#'], ['FB', '#'], ['PIN', '#'], ['YT', '#'], ['WA', '#']].map(([n, h]) => (
-              <a key={n} href={h}
+            {([['IG', BUSINESS.socials.instagram], ['FB', BUSINESS.socials.facebook], ['PIN', BUSINESS.socials.pinterest], ['YT', BUSINESS.socials.youtube], ['WA', BUSINESS.whatsapp && `https://wa.me/${BUSINESS.whatsapp}`]] as [string, string][]).filter(([, h]) => h).map(([n, h]) => (
+              <a key={n} href={h} target="_blank" rel="noopener noreferrer" aria-label={n}
                 className="w-7 h-7 rounded-full border border-[rgba(201,169,110,0.3)] flex items-center justify-center text-cream/40 hover:border-gold hover:text-gold transition-colors text-[9px] font-body">
                 {n}
               </a>
@@ -64,7 +65,7 @@ export default function Footer() {
       <div className="border-t border-[rgba(201,169,110,0.1)] px-6 py-5 max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-2">
         <p className="text-[10px] text-cream/25 font-body tracking-widest">© {new Date().getFullYear()} PANCHALII. ALL RIGHTS RESERVED.</p>
         <div className="flex gap-6">
-          {[['Privacy Policy', '#'], ['Terms of Service', '#']].map(([l, h]) => (
+          {[['Privacy Policy', '/privacy'], ['Terms of Service', '/terms']].map(([l, h]) => (
             <Link key={l} href={h} className="text-[10px] text-cream/25 hover:text-gold font-body tracking-widest transition-colors">{l}</Link>
           ))}
         </div>

@@ -19,7 +19,7 @@ export default function Header() {
   const rightNav = [
     { label: 'New Arrivals', href: '/shop?sort=newest' },
     { label: 'Best Sellers', href: '/shop?featured=true' },
-    { label: 'Our Story', href: '#' },
+    { label: 'Our Story', href: '/our-story' },
   ];
 
   return (
