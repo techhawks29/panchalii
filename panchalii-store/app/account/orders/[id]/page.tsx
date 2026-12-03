@@ -6,8 +6,9 @@ import { toast } from 'sonner';
 import { addressLines, useOrder, type Order } from '../../../../lib/account';
 import { dateLabel, dateTimeLabel, inr, piecesLabel } from '../../../../lib/format';
 import { EmptyState, SectionTitle, StatusBadge, icons, statusStyle } from '../../../../components/ui';
+import { BUSINESS } from '../../../../lib/business';
 
-const SUPPORT = 'hello@panchalii.in';
+const SUPPORT = BUSINESS.email;
 
 const HEADLINES: Record<string, string> = {
   pending: 'Awaiting payment',

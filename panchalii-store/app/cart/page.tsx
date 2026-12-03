@@ -6,9 +6,12 @@ import { toast } from 'sonner';
 import { useCartStore } from '../../lib/stores/cart.store';
 import { errorMessage, inr, piecesLabel } from '../../lib/format';
 import { EmptyState, PageHeader, icons } from '../../components/ui';
+import { BUSINESS } from '../../lib/business';
+import WhatsAppOrderButton from '../../components/WhatsAppOrderButton';
+import { isWhatsappOrderingEnabled } from '../../lib/whatsappOrder';
 
-const FREE_SHIPPING = 999;
-const SHIPPING_FEE = 99;
+const FREE_SHIPPING = BUSINESS.freeShippingAbove;
+const SHIPPING_FEE = BUSINESS.shippingFee;
 
 export default function CartPage() {
   const { items, updateQty, removeItem, subtotal, itemCount, loadCart } = useCartStore();
@@ -83,6 +86,12 @@ export default function CartPage() {
           <p className="text-right text-[11px] text-cream-muted/60 mt-1">Inclusive of all taxes · coupons at checkout</p>
           <Link href="/checkout" className="btn-secondary w-full h-12 mt-7">Proceed to checkout →</Link>
           <p className="text-center text-[9px] uppercase tracking-[0.2em] text-cream-muted/60 mt-4">Secure checkout via Razorpay</p>
+          {isWhatsappOrderingEnabled && (
+            <div className="border-t border-[rgba(201,169,110,0.2)] mt-6 pt-6">
+              <WhatsAppOrderButton className="h-12" />
+              <p className="text-center text-[11px] text-cream-muted/70 mt-3">Prefer to chat? Order on WhatsApp and we&apos;ll confirm availability and payment.</p>
+            </div>
+          )}
         </aside>
       </div>
     </div>

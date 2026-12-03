@@ -19,6 +19,13 @@ const app = express();
 
 app.disable('x-powered-by');
 
+// Behind nginx/a load balancer, set TRUST_PROXY=1 so rate limits see the real client IP.
+// Leave it unset when clients connect directly, or they could spoof X-Forwarded-For.
+if (process.env.TRUST_PROXY) {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set('trust proxy', Number.isNaN(hops) ? process.env.TRUST_PROXY : hops);
+}
+
 // HTTP logging
 if (config.env !== 'test') {
   app.use(morgan(config.env === 'development' ? 'dev' : 'combined'));

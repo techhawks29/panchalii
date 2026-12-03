@@ -9,9 +9,11 @@ const validate = (schema) => (req, res, next) => {
     ...(schema.body && { body: schema.body }),
   };
 
+  // Only check the parts the schema declares; a body-only schema must not reject params/query.
+  const input = Object.fromEntries(Object.keys(validSchema).map((key) => [key, req[key]]));
   const { error } = Joi.object(validSchema)
     .options({ abortEarly: false })
-    .validate({ params: req.params, query: req.query, body: req.body });
+    .validate(input);
 
   if (error) {
     const message = error.details.map((d) => d.message).join(', ');

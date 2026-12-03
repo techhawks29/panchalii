@@ -14,10 +14,11 @@ import { loadRazorpay } from '../../lib/loadRazorpay';
 import { errorMessage, inr, piecesLabel } from '../../lib/format';
 import AddressDialog from '../../components/AddressDialog';
 import { EmptyState, PageHeader, SectionTitle, Spinner, icons } from '../../components/ui';
+import { BUSINESS } from '../../lib/business';
 
-const FREE_SHIPPING = 999;
-const SHIPPING_FEE = 99;
-const SUPPORT = 'hello@panchalii.in';
+const FREE_SHIPPING = BUSINESS.freeShippingAbove;
+const SHIPPING_FEE = BUSINESS.shippingFee;
+const SUPPORT = BUSINESS.email;
 
 export default function CheckoutPage() {
   const router = useRouter();

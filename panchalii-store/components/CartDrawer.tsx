@@ -5,8 +5,10 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { useCartStore } from '../lib/stores/cart.store';
 import { errorMessage, inr } from '../lib/format';
+import { BUSINESS } from '../lib/business';
+import WhatsAppOrderButton from './WhatsAppOrderButton';
 
-const FREE_SHIPPING = 999;
+const FREE_SHIPPING = BUSINESS.freeShippingAbove;
 
 export default function CartDrawer() {
   const { isOpen, closeCart, items, updateQty, removeItem, subtotal, itemCount } = useCartStore();
@@ -90,6 +92,7 @@ export default function CartDrawer() {
               <span className="font-display text-cream text-2xl leading-none">{inr(total)}</span>
             </div>
             <Link href="/checkout" onClick={closeCart} className="btn-secondary w-full h-12">Checkout →</Link>
+            <WhatsAppOrderButton className="h-11" />
             <Link href="/cart" onClick={closeCart} className="btn-primary w-full h-11">View bag</Link>
           </div>
         )}

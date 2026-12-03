@@ -11,8 +11,9 @@ import { useAddresses, useOrders, useProfile, useWishlist } from '../../../lib/a
 import { useAuthStore } from '../../../lib/stores/auth.store';
 import { dateLabel, errorMessage } from '../../../lib/format';
 import { Field, PageHeader, SectionTitle, Spinner } from '../../../components/ui';
+import { BUSINESS } from '../../../lib/business';
 
-const SUPPORT = 'hello@panchalii.in';
+const SUPPORT = BUSINESS.email;
 
 const nameSchema = z.object({ name: z.string().trim().min(2, 'Enter your name').max(60, 'Keep it under 60 characters') });
 

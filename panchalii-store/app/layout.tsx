@@ -5,6 +5,7 @@ import Providers from './providers';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import CartDrawer from '../components/CartDrawer';
+import WhatsAppFab from '../components/WhatsAppFab';
 import EntryCurtain from '../components/EntryCurtain';
 import { ENTRY_SEEN_KEY } from '../lib/entry';
 
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <main className="flex-1">{children}</main>
           <Footer />
           <CartDrawer />
+          <WhatsAppFab />
         </Providers>
         <EntryCurtain />
       </body>
