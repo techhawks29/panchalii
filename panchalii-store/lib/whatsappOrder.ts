@@ -42,7 +42,15 @@ export async function placeWhatsappOrder(items: CartItem[]): Promise<void> {
   } catch {
     url = chatUrl(fallbackMessage(items));
   }
+  openUrl(url, tab);
+}
 
+/** Plain chat with Panchalii, for customers whose bag is empty. Call it inside the click. */
+export function openWhatsappChat(text: string): void {
+  openUrl(chatUrl(text), null);
+}
+
+function openUrl(url: string, tab: Window | null): void {
   if (tab && !tab.closed) {
     tab.opener = null;
     tab.location.href = url;
