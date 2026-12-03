@@ -24,4 +24,13 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { otpLimiter, loginLimiter, authLimiter };
+// WhatsApp orders need no login, so cap spam entries in the staff order log.
+const whatsappOrderLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 15,
+  message: { success: false, message: 'Too many WhatsApp orders from this device. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = { otpLimiter, loginLimiter, authLimiter, whatsappOrderLimiter };

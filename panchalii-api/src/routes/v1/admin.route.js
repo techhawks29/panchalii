@@ -2,6 +2,8 @@ const express = require('express');
 const multer = require('multer');
 const { authenticate, requireRole } = require('../../middlewares/auth');
 const admin = require('../../controllers/admin.controller');
+const validate = require('../../middlewares/validate');
+const whatsappOrder = require('../../controllers/whatsappOrder.controller');
 const router = express.Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -28,6 +30,10 @@ router.delete('/categories/:id', admin.deleteCategory);
 router.get('/orders', admin.getOrders);
 router.get('/orders/:id', admin.getOrderById);
 router.patch('/orders/:id/status', admin.updateOrderStatus);
+
+// WhatsApp orders
+router.get('/whatsapp-orders', validate(whatsappOrder.validation.list), whatsappOrder.adminList);
+router.patch('/whatsapp-orders/:id', validate(whatsappOrder.validation.update), whatsappOrder.adminUpdate);
 
 // Users
 router.get('/users', admin.getUsers);

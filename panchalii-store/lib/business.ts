@@ -6,7 +6,7 @@ export const BUSINESS = {
   address: '[Registered business address, City, State – PIN]',
   email: 'hello@panchalii.in',
   phone: '[+91 phone number]',
-  whatsapp: '', // e.g. '919876543210' (country code, no +)
+  whatsapp: '919989271328', // country code, no + ; also receives WhatsApp orders
   gstin: '', // leave empty if not registered
   hours: 'Monday to Saturday, 10 am – 7 pm IST',
   website: 'panchalii.in',
