@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { apiGet, apiPatch } from '../../../lib/api';
+import RestockDialog from '../../../components/inventory/RestockDialog';
 
 interface WhatsappOrder {
   _id: string;
@@ -16,10 +17,12 @@ interface WhatsappOrder {
   customerPhone: string;
   status: string;
   staffNote: string;
+  stockDeducted?: boolean;
+  stockShort?: { name: string; qty: number }[];
   createdAt: string;
 }
 
-type Patch = Partial<Pick<WhatsappOrder, 'status' | 'staffNote' | 'customerName' | 'customerPhone'>>;
+type Patch = Partial<Pick<WhatsappOrder, 'status' | 'staffNote' | 'customerName' | 'customerPhone'>> & { restock?: boolean };
 
 const STATUSES = ['all', 'pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 
@@ -43,6 +46,7 @@ export default function WhatsappOrdersPage() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<WhatsappOrder | null>(null);
   const qc = useQueryClient();
 
   // Search as the code is typed, without a request per keystroke.
@@ -60,9 +64,20 @@ export default function WhatsappOrdersPage() {
 
   const update = useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Patch }) => apiPatch(`/admin/whatsapp-orders/${id}`, patch),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-whatsapp-orders'] }); toast.success('Order updated'); },
-    onError: (err: Error) => toast.error(err.message),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-whatsapp-orders'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
+      setCancelling(null);
+      toast.success('Order updated');
+    },
+    // e.g. "Only 1 left of …" when confirming: nothing is changed, so staff can tell the customer.
+    onError: (err: Error) => toast.error(err.message, { duration: 8000 }),
   });
+
+  const changeStatus = (o: WhatsappOrder, status: string) => {
+    if (status === 'cancelled' && o.status !== 'cancelled') setCancelling(o);
+    else update.mutate({ id: o._id, patch: { status } });
+  };
 
   const orders = data?.data ?? [];
   const pagination = data?.pagination;
@@ -129,12 +144,13 @@ export default function WhatsappOrdersPage() {
                     <td className="px-4 py-3">
                       <select
                         value={o.status}
-                        onChange={e => update.mutate({ id: o._id, patch: { status: e.target.value } })}
+                        onChange={e => changeStatus(o, e.target.value)}
                         className={`badge capitalize border-0 cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary ${statusColors[o.status] ?? 'bg-muted text-tertiary'}`}
                         aria-label={`Status of ${o.code}`}
                       >
                         {STATUSES.filter(s => s !== 'all').map(s => <option key={s} value={s} className="capitalize bg-page text-secondary">{s}</option>)}
                       </select>
+                      {!!o.stockShort?.length && <span className="badge ml-1 bg-red-400/15 text-red-300" title={o.stockShort.map((x) => `${x.name} ×${x.qty}`).join(', ')}>Short</span>}
                     </td>
                     <td className="px-4 py-3 text-tertiary hidden lg:table-cell">{new Date(o.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</td>
                   </tr>
@@ -164,6 +180,17 @@ export default function WhatsappOrdersPage() {
           </div>
         )}
       </div>
+
+      {cancelling && (
+        <RestockDialog
+          code={cancelling.code}
+          status="cancelled"
+          stockDeducted={!!cancelling.stockDeducted}
+          busy={update.isPending}
+          onConfirm={(restock) => update.mutate({ id: cancelling._id, patch: { status: 'cancelled', restock } })}
+          onClose={() => setCancelling(null)}
+        />
+      )}
     </div>
   );
 }
@@ -188,6 +215,16 @@ function OrderDetail({ order, saving, onSave }: { order: WhatsappOrder; saving: 
           <div className="flex justify-between font-semibold text-secondary"><dt>Total</dt><dd>{rupees(order.total)}</dd></div>
         </dl>
         {order.user?.email && <p className="text-xs text-tertiary mt-3">Signed-in customer: {order.user.email}</p>}
+        <p className="text-xs text-tertiary mt-3">
+          {order.stockDeducted
+            ? 'Pieces taken out of stock when the order was confirmed.'
+            : order.status === 'cancelled'
+              ? 'No stock is held for this order.'
+              : 'Confirming takes these pieces out of stock. If any saree has too few left, you’ll be told before anything changes.'}
+        </p>
+        {!!order.stockShort?.length && (
+          <p className="text-xs text-error mt-1">Not enough stock: {order.stockShort.map((x) => `${x.name} ×${x.qty}`).join(', ')}. Tell the customer.</p>
+        )}
       </div>
       <form
         className="space-y-3"

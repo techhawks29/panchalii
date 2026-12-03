@@ -31,6 +31,9 @@ const whatsappOrderSchema = new mongoose.Schema(
     customerPhone: { type: String, default: '', trim: true },
     status: { type: String, enum: STATUSES, default: 'pending', index: true },
     staffNote: { type: String, default: '', trim: true },
+    // Inventory: set while this order's pieces are out of stock (from confirmation until a cancel).
+    stockDeducted: { type: Boolean, default: false },
+    stockShort: [{ _id: false, product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, name: String, qty: Number }],
   },
   { timestamps: true }
 );

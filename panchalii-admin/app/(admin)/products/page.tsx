@@ -16,8 +16,22 @@ interface Product {
   images: string[];
   inStock: boolean;
   isFeatured: boolean;
+  isActive: boolean;
+  sku?: string;
   fabric?: string;
+  stock: number;
+  stockSet: boolean;
+  lowAt: number;
   createdAt: string;
+}
+
+// With tracking on, the badge follows the stock count; before that, the manual In stock tick.
+function stockBadge(p: Product, tracking: boolean) {
+  if (!tracking) return p.inStock ? { label: 'In Stock', cls: 'bg-emerald-400/10 text-emerald-300' } : { label: 'Out of Stock', cls: 'bg-red-400/10 text-red-300' };
+  if (!p.stockSet) return { label: 'Not entered', cls: 'bg-white/5 text-tertiary' };
+  if (p.stock === 0) return { label: 'Sold out', cls: 'bg-red-400/10 text-red-300' };
+  if (p.stock <= p.lowAt) return { label: 'Low', cls: 'bg-amber-400/10 text-amber-300' };
+  return { label: 'In stock', cls: 'bg-emerald-400/10 text-emerald-300' };
 }
 
 export default function ProductsPage() {
@@ -27,8 +41,8 @@ export default function ProductsPage() {
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-products', page, search],
-    queryFn: () => apiGet<{ data: Product[]; pagination: { total: number; pages: number } }>(
-      `/admin/products?page=${page}&limit=20&search=${search}`
+    queryFn: () => apiGet<{ data: Product[]; pagination: { total: number; pages: number }; inventory?: { trackingEnabled: boolean } }>(
+      `/admin/products?page=${page}&limit=20&search=${encodeURIComponent(search)}`
     ),
   });
 
@@ -40,6 +54,7 @@ export default function ProductsPage() {
 
   const products = data?.data ?? [];
   const pagination = data?.pagination;
+  const tracking = !!data?.inventory?.trackingEnabled;
 
   return (
     <div>
@@ -53,7 +68,7 @@ export default function ProductsPage() {
         <input
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          placeholder="Search products by name, fabric, category…"
+          placeholder="Search by name, SKU or fabric…"
           className="input max-w-md"
         />
       </div>
@@ -91,7 +106,10 @@ export default function ProductsPage() {
                     </div>
                     <div>
                       <p className="font-semibold text-secondary line-clamp-1">{p.name}</p>
-                      <p className="text-xs text-tertiary">{p.fabric ?? '—'}</p>
+                      <p className="text-xs text-tertiary">
+                        <span className="font-mono">{p.sku || 'No SKU'}</span>{p.fabric ? ` · ${p.fabric}` : ''}
+                        {!p.isActive && <span className="badge ml-2 bg-white/5 text-tertiary">Draft</span>}
+                      </p>
                     </div>
                   </div>
                 </td>
@@ -103,9 +121,8 @@ export default function ProductsPage() {
                   )}
                 </td>
                 <td className="px-4 py-3 hidden lg:table-cell">
-                  <span className={`badge ${p.inStock ? 'bg-emerald-400/10 text-emerald-300' : 'bg-red-400/10 text-red-300'}`}>
-                    {p.inStock ? 'In Stock' : 'Out of Stock'}
-                  </span>
+                  {p.stockSet && <p className="text-secondary tabular-nums text-sm">{p.stock} pcs</p>}
+                  {(() => { const b = stockBadge(p, tracking); return <span className={`badge ${b.cls}`}>{b.label}</span>; })()}
                 </td>
                 <td className="px-4 py-3 hidden lg:table-cell text-tertiary">
                   {p.isFeatured ? <span className="text-primary">◆ Featured</span> : '—'}

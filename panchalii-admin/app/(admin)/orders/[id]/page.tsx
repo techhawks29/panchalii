@@ -1,9 +1,11 @@
 'use client';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import Image from 'next/image';
 import { apiGet, apiPatch } from '../../../../lib/api';
+import RestockDialog from '../../../../components/inventory/RestockDialog';
 
 interface OrderDetail {
   _id: string;
@@ -19,6 +21,8 @@ interface OrderDetail {
   status: string;
   payment: { status: string; razorpayPaymentId?: string; razorpayOrderId?: string };
   timeline: { status: string; note?: string; at: string }[];
+  stockDeducted?: boolean;
+  stockShort?: { name: string; qty: number }[];
   createdAt: string;
 }
 
@@ -40,6 +44,7 @@ export default function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-order', id],
@@ -47,8 +52,15 @@ export default function OrderDetailPage() {
   });
 
   const updateStatus = useMutation({
-    mutationFn: (newStatus: string) => apiPatch(`/admin/orders/${id}/status`, { status: newStatus }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-order', id] }); toast.success('Status updated'); },
+    mutationFn: ({ status, restock }: { status: string; restock?: boolean }) =>
+      apiPatch(`/admin/orders/${id}/status`, { status, ...(restock !== undefined && { restock }) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-order', id] });
+      qc.invalidateQueries({ queryKey: ['admin-orders'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
+      setConfirming(null);
+      toast.success('Status updated');
+    },
     onError: (err: Error) => toast.error(err.message),
   });
 
@@ -124,7 +136,7 @@ export default function OrderDetailPage() {
               {STATUSES.map(s => (
                 <button
                   key={s}
-                  onClick={() => updateStatus.mutate(s)}
+                  onClick={() => (['cancelled', 'refunded'].includes(s) && !['cancelled', 'refunded'].includes(o.status) ? setConfirming(s) : updateStatus.mutate({ status: s }))}
                   disabled={o.status === s || updateStatus.isPending}
                   className={`w-full text-left px-4 py-2.5 rounded-sm text-sm font-semibold capitalize transition-colors ${
                     o.status === s ? 'bg-primary/10 text-secondary' : 'hover:bg-muted text-tertiary'
@@ -135,6 +147,19 @@ export default function OrderDetailPage() {
               ))}
             </div>
           </div>
+
+          {/* Stock */}
+          {!!o.stockShort?.length && (
+            <div className="card border-error/50">
+              <h2 className="font-display text-2xl font-medium text-secondary mb-2">Not enough stock</h2>
+              <p className="text-sm text-tertiary mb-2">When this order was paid, these pieces weren&apos;t in stock:</p>
+              <ul className="text-sm text-secondary mb-3">{o.stockShort.map((x, i) => <li key={i}>{x.name} × {x.qty}</li>)}</ul>
+              <p className="text-xs text-tertiary">Contact the customer: offer another saree or a refund.</p>
+            </div>
+          )}
+          {o.stockDeducted && !o.stockShort?.length && (
+            <p className="text-xs text-tertiary px-1">Pieces taken out of stock.</p>
+          )}
 
           {/* Customer */}
           <div className="card">
@@ -163,6 +188,17 @@ export default function OrderDetailPage() {
           </div>
         </div>
       </div>
+
+      {confirming && (
+        <RestockDialog
+          code={o.orderNumber}
+          status={confirming}
+          stockDeducted={!!o.stockDeducted}
+          busy={updateStatus.isPending}
+          onConfirm={(restock) => updateStatus.mutate({ status: confirming, restock })}
+          onClose={() => setConfirming(null)}
+        />
+      )}
     </div>
   );
 }

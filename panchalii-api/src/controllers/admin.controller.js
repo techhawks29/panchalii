@@ -1,4 +1,5 @@
 const httpStatus = require('http-status');
+const Joi = require('joi');
 const slugify = require('slugify');
 const Product = require('../models/product.model');
 const Category = require('../models/category.model');
@@ -13,43 +14,126 @@ const { paginate } = require('../utils/paginate');
 const { revalidateStorefront } = require('../services/storefront.service');
 const ApiError = require('../utils/ApiError');
 const redis = require('../config/redis');
+const inventory = require('../services/inventory.service');
+
+const objectId = Joi.string().hex().length(24);
+const ORDER_STATUSES = Order.schema.path('status').enumValues;
+const ACTIVE_ORDER_STATUSES = ['confirmed', 'processing', 'shipped', 'delivered'];
+
+const validation = {
+  productId: { params: Joi.object({ id: objectId.required() }) },
+  orderStatus: {
+    params: Joi.object({ id: objectId.required() }),
+    body: Joi.object({
+      status: Joi.string().valid(...ORDER_STATUSES).required(),
+      note: Joi.string().max(500).allow(''),
+      trackingNumber: Joi.string().max(100).allow(''),
+      trackingUrl: Joi.string().max(500).allow(''),
+      restock: Joi.boolean(), // on a cancel or refund: put the pieces back in stock (default yes)
+    }),
+  },
+};
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Stock and cost change only through the stock engine, which records each change in the history.
+const INVENTORY_FIELDS = ['stock', 'stockCount', 'avgCost', 'stockSetAt', 'lastPurchasedAt', 'lastSoldAt', 'openingStock'];
+const productInput = (body, settings) => {
+  const data = { ...body };
+  INVENTORY_FIELDS.forEach((field) => delete data[field]);
+  if (settings.trackingEnabled) delete data.inStock; // follows the stock while tracking is on
+  if (typeof data.sku === 'string') {
+    data.sku = data.sku.trim().toUpperCase();
+    if (!data.sku) delete data.sku; // a SKU can be changed but not removed
+  }
+  if (data.lowStockAt === '' || data.lowStockAt === undefined) delete data.lowStockAt;
+  return data;
+};
+
+const skuConflict = (err) =>
+  err.code === 11000 && /sku/.test(err.message) ? new ApiError(httpStatus.CONFLICT, 'Another saree already has this SKU') : err;
+
+const withStock = (p, settings) => ({
+  ...p,
+  stock: inventory.stockOf(p),
+  stockSet: Boolean(p.stockSetAt),
+  lowAt: inventory.lowLevelOf(p, settings),
+});
 
 // ---- Products ----
 const getProducts = async (req, res, next) => {
   try {
-    const { q, category, inStock, page = 1, limit = 20 } = req.query;
+    const settings = await inventory.getSettings();
+    const { q, search, category, inStock, page = 1, limit = 20 } = req.query;
+    const term = String(q || search || '').trim();
     const filter = {};
-    if (q) filter.$text = { $search: q };
+    if (term) {
+      const re = new RegExp(escapeRegex(term), 'i');
+      filter.$or = [{ name: re }, { sku: re }, { fabric: re }];
+    }
     if (category) filter.category = category;
     if (inStock !== undefined) filter.inStock = inStock === 'true';
-    const result = await paginate(Product, filter, { page, limit, populate: 'category' });
-    res.json({ success: true, ...result });
+    const result = await paginate(Product, filter, { page, limit, populate: 'category', select: inventory.STOCK_FIELDS });
+    result.data = result.data.map((p) => withStock(p, settings));
+    res.json({ success: true, ...result, inventory: { trackingEnabled: settings.trackingEnabled } });
+  } catch (err) { next(err); }
+};
+
+const getProductById = async (req, res, next) => {
+  try {
+    const settings = await inventory.getSettings();
+    const product = await Product.findById(req.params.id).select(inventory.STOCK_FIELDS).populate('category', 'name').lean();
+    if (!product) throw new ApiError(httpStatus.NOT_FOUND, 'Product not found');
+    res.json({ success: true, data: withStock(product, settings), inventory: { trackingEnabled: settings.trackingEnabled } });
   } catch (err) { next(err); }
 };
 
 const createProduct = async (req, res, next) => {
   try {
-    const data = req.body;
+    const settings = await inventory.getSettings();
+    const { openingStock } = req.body;
+    const opening = openingStock && openingStock.qty !== '' && openingStock.qty != null
+      ? { qty: Number(openingStock.qty), unitCost: openingStock.unitCost === '' || openingStock.unitCost == null ? null : Number(openingStock.unitCost) }
+      : null;
+    if (opening && (!Number.isInteger(opening.qty) || opening.qty < 0 || (opening.unitCost !== null && !(opening.unitCost >= 0)))) {
+      throw new ApiError(httpStatus.UNPROCESSABLE_ENTITY, 'Opening stock needs a whole number of pieces and a cost of 0 or more');
+    }
+
+    const data = productInput(req.body, settings);
     data.slug = slugify(data.name, { lower: true, strict: true });
     const exists = await Product.findOne({ slug: data.slug });
     if (exists) data.slug = `${data.slug}-${Date.now()}`;
+    if (!data.sku) data.sku = await inventory.nextSku();
+    if (settings.trackingEnabled) data.inStock = false; // the opening stock below decides
     const product = await Product.create(data);
+
+    if (opening) {
+      await inventory.move({
+        productId: product._id,
+        type: 'opening',
+        setTo: opening.qty,
+        ...(opening.unitCost !== null && { avgCost: opening.unitCost, unitCost: opening.unitCost }),
+        note: 'Opening stock when the saree was added',
+        userId: req.user._id,
+      });
+    }
     await redis.delByPattern('cache:/v1/public/products*');
     await redis.delByPattern('cache:/v1/public/settings*');
     revalidateStorefront();
     res.status(httpStatus.CREATED).json({ success: true, data: product });
-  } catch (err) { next(err); }
+  } catch (err) { next(skuConflict(err)); }
 };
 
 const updateProduct = async (req, res, next) => {
   try {
-    const product = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const settings = await inventory.getSettings();
+    const product = await Product.findByIdAndUpdate(req.params.id, productInput(req.body, settings), { new: true, runValidators: true });
     if (!product) throw new ApiError(httpStatus.NOT_FOUND, 'Product not found');
     await redis.delByPattern('cache:/v1/public/products*');
     await redis.del(`cache:/v1/public/products/${product.slug}`);
     revalidateStorefront();
     res.json({ success: true, data: product });
-  } catch (err) { next(err); }
+  } catch (err) { next(skuConflict(err)); }
 };
 
 const deleteProduct = async (req, res, next) => {
@@ -133,7 +217,7 @@ const getOrderById = async (req, res, next) => {
 
 const updateOrderStatus = async (req, res, next) => {
   try {
-    const { status, note, trackingNumber, trackingUrl } = req.body;
+    const { status, note, trackingNumber, trackingUrl, restock } = req.body;
     const update = { status };
     if (trackingNumber) update.trackingNumber = trackingNumber;
     if (trackingUrl) update.trackingUrl = trackingUrl;
@@ -145,6 +229,14 @@ const updateOrderStatus = async (req, res, next) => {
     ).populate('user', 'name email');
     if (!order) throw new ApiError(httpStatus.NOT_FOUND, 'Order not found');
 
+    // Stock: a cancel or refund puts the pieces back (unless staff untick Put back in stock);
+    // moving a paid order back to an active status takes them out again. Both happen at most once.
+    if (status === 'cancelled' || status === 'refunded') {
+      await inventory.returnForOrder('order', order._id, { restock: restock !== false, userId: req.user._id });
+    } else if (ACTIVE_ORDER_STATUSES.includes(status) && order.payment?.status === 'paid') {
+      await inventory.deductForOrder('order', order._id, { userId: req.user._id });
+    }
+
     // Push notification to user
     await Notification.create({
       user: order.user._id,
@@ -154,7 +246,8 @@ const updateOrderStatus = async (req, res, next) => {
       link: `/account/orders/${order._id}`,
     });
 
-    res.json({ success: true, data: order });
+    const fresh = await Order.findById(order._id).populate('user', 'name email').lean();
+    res.json({ success: true, data: fresh });
   } catch (err) { next(err); }
 };
 
@@ -319,13 +412,38 @@ const getAnalytics = async (req, res, next) => {
       Order.find().sort({ createdAt: -1 }).limit(6).select('orderNumber total status createdAt').lean(),
     ]);
 
+    // Stock alerts, once tracking is on: sarees on the store at or below their low-stock level.
+    const settings = await inventory.getSettings();
+    let stock = { lowStock: 0, soldOut: 0, alerts: [] };
+    if (settings.trackingEnabled) {
+      const [facet] = await Product.aggregate([
+        { $match: { isActive: true, stockSetAt: { $ne: null } } },
+        { $addFields: { stock: { $max: [0, { $ifNull: ['$stockCount', 0] }] }, lowAt: { $ifNull: ['$lowStockAt', settings.defaultLowStockAt] } } },
+        { $match: { $expr: { $lte: ['$stock', '$lowAt'] } } },
+        {
+          $facet: {
+            alerts: [{ $sort: { stock: 1, name: 1 } }, { $limit: 6 }, { $project: { name: 1, sku: 1, stock: 1 } }],
+            counts: [{ $group: { _id: null, soldOut: { $sum: { $cond: [{ $eq: ['$stock', 0] }, 1, 0] } }, lowStock: { $sum: { $cond: [{ $gt: ['$stock', 0] }, 1, 0] } } } }],
+          },
+        },
+      ]);
+      stock = { lowStock: facet.counts[0]?.lowStock || 0, soldOut: facet.counts[0]?.soldOut || 0, alerts: facet.alerts };
+    }
+
     // Shape matches the admin dashboard's Analytics interface
     res.json({
       success: true,
       data: {
         revenue: { today: revenueToday, thisMonth: revenueMonth, total: revenueTotal },
         orders: { today: ordersToday, pending: ordersPending, total: ordersTotal },
-        products: { total: productsTotal, outOfStock: productsOutOfStock },
+        products: {
+          total: productsTotal,
+          outOfStock: productsOutOfStock,
+          trackingEnabled: settings.trackingEnabled,
+          lowStock: stock.lowStock,
+          soldOut: stock.soldOut,
+        },
+        stockAlerts: stock.alerts,
         users: { total: usersTotal, newThisMonth: usersNewThisMonth },
         topProducts,
         recentOrders,
@@ -335,7 +453,8 @@ const getAnalytics = async (req, res, next) => {
 };
 
 module.exports = {
-  getProducts, createProduct, updateProduct, deleteProduct, uploadImage,
+  validation,
+  getProducts, getProductById, createProduct, updateProduct, deleteProduct, uploadImage,
   getCategories, createCategory, updateCategory, deleteCategory,
   getOrders, getOrderById, updateOrderStatus,
   getUsers, toggleUserStatus,
