@@ -54,6 +54,9 @@ const orderSchema = new mongoose.Schema(
     notes: { type: String, default: '' },
     trackingNumber: { type: String, default: '' },
     trackingUrl: { type: String, default: '' },
+    // Inventory: set while this order's pieces are out of stock; pieces stock didn't have when it was paid.
+    stockDeducted: { type: Boolean, default: false },
+    stockShort: [{ _id: false, product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, name: String, qty: Number }],
   },
   { timestamps: true }
 );

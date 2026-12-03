@@ -6,7 +6,8 @@ import { apiGet } from '../../../lib/api';
 interface Analytics {
   revenue: { today: number; thisMonth: number; total: number };
   orders: { today: number; pending: number; total: number };
-  products: { total: number; outOfStock: number };
+  products: { total: number; outOfStock: number; trackingEnabled?: boolean; lowStock?: number; soldOut?: number };
+  stockAlerts?: { _id: string; name: string; sku?: string; stock: number }[];
   users: { total: number; newThisMonth: number };
   topProducts: { _id: string; name: string; sold: number; revenue: number }[];
   recentOrders: { _id: string; orderNumber: string; total: number; status: string; createdAt: string }[];
@@ -56,7 +57,13 @@ export default function DashboardPage() {
   const stats = [
     { label: "Today's Revenue", value: inr(a?.revenue.today ?? 0), sub: `${inr(a?.revenue.thisMonth ?? 0)} this month` },
     { label: "Today's Orders", value: a?.orders.today ?? 0, sub: `${a?.orders.pending ?? 0} pending` },
-    { label: 'Products', value: a?.products.total ?? 0, sub: `${a?.products.outOfStock ?? 0} out of stock` },
+    {
+      label: 'Products',
+      value: a?.products.total ?? 0,
+      sub: a?.products.trackingEnabled
+        ? `${a.products.soldOut ?? 0} sold out · ${a.products.lowStock ?? 0} low`
+        : `${a?.products.outOfStock ?? 0} out of stock`,
+    },
     { label: 'Customers', value: a?.users.total ?? 0, sub: `+${a?.users.newThisMonth ?? 0} this month` },
   ];
 
@@ -118,6 +125,36 @@ export default function DashboardPage() {
           </div>
         </section>
       </div>
+
+      {/* Stock */}
+      <section className="card mt-6">
+        <div className="flex items-baseline justify-between mb-5">
+          <h2 className="font-display text-2xl text-secondary">Stock Alerts</h2>
+          <Link href={a?.products.trackingEnabled ? '/inventory?filter=low' : '/inventory'} className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary hover:text-primary-light">Inventory →</Link>
+        </div>
+        {!a?.products.trackingEnabled ? (
+          <p className="text-sm text-tertiary">
+            Stock tracking isn&apos;t on yet. Set it up to see what you have, what it cost, and to sell out automatically at 0.{' '}
+            <Link href="/inventory" className="text-primary hover:underline">Set up inventory</Link>
+          </p>
+        ) : a.stockAlerts?.length ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {a.stockAlerts.map((p) => (
+              <Link key={p._id} href={`/inventory?filter=${p.stock === 0 ? 'out' : 'low'}`} className="border border-border bg-card px-4 py-3 flex items-center justify-between gap-3 hover:border-primary/60 transition-colors">
+                <div className="min-w-0">
+                  <p className="text-sm text-secondary truncate">{p.name}</p>
+                  <p className="text-xs text-tertiary/70 font-mono">{p.sku || '—'}</p>
+                </div>
+                <span className={`badge whitespace-nowrap ${p.stock === 0 ? 'bg-red-400/10 text-red-300' : 'bg-amber-400/10 text-amber-300'}`}>
+                  {p.stock === 0 ? 'Sold out' : `${p.stock} left`}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-tertiary">Every saree on the store is above its low-stock level.</p>
+        )}
+      </section>
     </div>
   );
 }

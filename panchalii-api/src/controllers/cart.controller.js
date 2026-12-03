@@ -3,6 +3,7 @@ const Cart = require('../models/cart.model');
 const Product = require('../models/product.model');
 const { v4: uuid } = require('uuid');
 const ApiError = require('../utils/ApiError');
+const inventory = require('../services/inventory.service');
 
 // Never query with a missing guestToken: Mongoose drops undefined filters and
 // { guestToken: null } matches every signed-in user's cart.
@@ -31,6 +32,7 @@ const addToCart = async (req, res, next) => {
     }
 
     const existing = cart.items.find((i) => String(i.product) === String(productId));
+    await inventory.assertAvailable([{ product: productId, qty: (existing?.qty || 0) + qty }]);
     if (existing) existing.qty += qty;
     else cart.items.push({ product: productId, qty });
     await cart.save();
@@ -51,6 +53,7 @@ const updateCart = async (req, res, next) => {
     if (qty <= 0) {
       cart.items = cart.items.filter((i) => String(i.product) !== String(productId));
     } else {
+      await inventory.assertAvailable([{ product: productId, qty }]);
       const item = cart.items.find((i) => String(i.product) === String(productId));
       if (item) item.qty = qty;
     }

@@ -51,6 +51,7 @@ app.use(cors({
     cb(new Error('Not allowed by CORS'));
   },
   credentials: true,
+  exposedHeaders: ['Content-Disposition'], // lets the admin keep the file name of CSV downloads
 }));
 
 // Body parsing; keep the exact bytes for Razorpay webhook HMAC verification

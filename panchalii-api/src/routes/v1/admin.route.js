@@ -4,6 +4,7 @@ const { authenticate, requireRole } = require('../../middlewares/auth');
 const admin = require('../../controllers/admin.controller');
 const validate = require('../../middlewares/validate');
 const whatsappOrder = require('../../controllers/whatsappOrder.controller');
+const inventoryRoute = require('./inventory.route');
 const router = express.Router();
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -15,8 +16,9 @@ router.get('/analytics', admin.getAnalytics);
 
 // Products
 router.get('/products', admin.getProducts);
+router.get('/products/:id', validate(admin.validation.productId), admin.getProductById);
 router.post('/products', admin.createProduct);
-router.patch('/products/:id', admin.updateProduct);
+router.patch('/products/:id', validate(admin.validation.productId), admin.updateProduct);
 router.delete('/products/:id', admin.deleteProduct);
 router.post('/upload', upload.single('image'), admin.uploadImage);
 
@@ -29,7 +31,10 @@ router.delete('/categories/:id', admin.deleteCategory);
 // Orders
 router.get('/orders', admin.getOrders);
 router.get('/orders/:id', admin.getOrderById);
-router.patch('/orders/:id/status', admin.updateOrderStatus);
+router.patch('/orders/:id/status', validate(admin.validation.orderStatus), admin.updateOrderStatus);
+
+// Inventory: stock, purchases, suppliers, counts, reports
+router.use('/inventory', inventoryRoute);
 
 // WhatsApp orders
 router.get('/whatsapp-orders', validate(whatsappOrder.validation.list), whatsappOrder.adminList);

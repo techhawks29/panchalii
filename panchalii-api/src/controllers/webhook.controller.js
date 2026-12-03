@@ -2,6 +2,7 @@ const httpStatus = require('http-status');
 const Order = require('../models/order.model');
 const Cart = require('../models/cart.model');
 const razorpayService = require('../services/razorpay.service');
+const inventory = require('../services/inventory.service');
 
 const handleRazorpayWebhook = async (req, res) => {
   // Always respond 200 immediately so Razorpay doesn't retry
@@ -32,7 +33,10 @@ const handleRazorpayWebhook = async (req, res) => {
             'payment.paidAt': new Date(),
           }
         );
-        if (paid) await Cart.updateOne({ user: paid.user }, { $set: { items: [] } });
+        if (paid) {
+          await Cart.updateOne({ user: paid.user }, { $set: { items: [] } });
+          await inventory.deductForOrder('order', paid._id);
+        }
       }
     } else if (event === 'payment.failed') {
       const razorpayOrderId = payload?.payment?.entity?.order_id;

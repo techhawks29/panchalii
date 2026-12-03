@@ -15,6 +15,7 @@ const razorpayService = require('../services/razorpay.service');
 const emailService = require('../services/email.service');
 const { paginate } = require('../utils/paginate');
 const ApiError = require('../utils/ApiError');
+const inventory = require('../services/inventory.service');
 
 // Profile
 const getProfile = async (req, res, next) => {
@@ -145,6 +146,7 @@ const initiatePayment = async (req, res, next) => {
     const productIds = items.map((i) => i.productId);
     const products = await Product.find({ _id: { $in: productIds }, isActive: true }).lean();
     if (products.length !== items.length) throw new ApiError(httpStatus.BAD_REQUEST, 'Some products are unavailable');
+    await inventory.assertAvailable(items.map((i) => ({ product: i.productId, qty: i.qty })));
 
     let subtotal = 0;
     const orderItems = items.map((i) => {
@@ -228,6 +230,8 @@ const verifyPayment = async (req, res, next) => {
     );
     if (!order) throw new ApiError(httpStatus.NOT_FOUND, 'Order not found');
     await Cart.updateOne({ user: req.user._id }, { $set: { items: [] } });
+    // Paid: take the pieces out of stock (once, whether this or the webhook gets here first).
+    await inventory.deductForOrder('order', order._id).catch((err) => console.error('[inventory] stock not updated for paid order:', err.message));
 
     const user = await User.findById(req.user._id);
     if (user?.email) emailService.sendOrderConfirmation(user.email, order).catch(() => {});

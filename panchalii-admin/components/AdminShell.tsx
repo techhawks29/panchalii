@@ -22,11 +22,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }, [menuOpen]);
 
   return (
-    <div className="flex min-h-screen bg-page">
+    <div className="flex min-h-screen bg-page print:bg-white print:block">
       <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-sidebar border-b border-border">
+        <header className="lg:hidden print:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 bg-sidebar border-b border-border">
           <button
             onClick={() => setMenuOpen(true)}
             className="-ml-2 p-2 text-tertiary hover:text-primary"
@@ -41,8 +41,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <span className="w-10" aria-hidden="true" />
         </header>
 
-        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
-          <div className="max-w-7xl mx-auto">{children}</div>
+        <main className="flex-1 min-w-0 px-4 py-6 sm:px-6 lg:px-10 lg:py-9 print:p-0">
+          <div className="max-w-7xl mx-auto print:max-w-none">{children}</div>
         </main>
       </div>
     </div>

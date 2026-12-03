@@ -8,6 +8,7 @@ import BrandMark from './BrandMark';
 const ICONS: Record<string, string> = {
   dashboard: 'M4 13h6V4H4v9zm10 7h6V11h-6v9zM4 20h6v-4H4v4zm10-16v4h6V4h-6z',
   products: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
+  inventory: 'M21 8 12 3 3 8v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8M7.5 5.5l9 5',
   categories: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z',
   orders: 'M16 11V7a4 4 0 0 0-8 0v4M5 9h14l1 12H4L5 9z',
   whatsapp: 'M4 20l1.3-4A8 8 0 1 1 8 18.7L4 20zM9 9.5c.5 2.5 2.5 4.5 5 5l1.2-1.2 1.8.8-.5 1.8c-4 .5-8.5-4-8-8l1.8-.5.8 1.8L9 9.5z',
@@ -20,6 +21,7 @@ const ICONS: Record<string, string> = {
 const NAV = [
   { href: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { href: '/products', label: 'Products', icon: 'products' },
+  { href: '/inventory', label: 'Inventory', icon: 'inventory' },
   { href: '/categories', label: 'Categories', icon: 'categories' },
   { href: '/orders', label: 'Orders', icon: 'orders' },
   { href: '/whatsapp-orders', label: 'WhatsApp Orders', icon: 'whatsapp' },
@@ -44,10 +46,10 @@ export default function Sidebar({ open = false, onClose }: { open?: boolean; onC
     <div
       onClick={onClose}
       aria-hidden="true"
-      className={`lg:hidden fixed inset-0 z-40 bg-black/60 transition-opacity ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+      className={`lg:hidden print:hidden fixed inset-0 z-40 bg-black/60 transition-opacity ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
     />
     <aside
-      className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-64 lg:max-w-none lg:translate-x-0 h-screen bg-sidebar border-r border-border flex flex-col shrink-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+      className={`print:hidden fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:w-64 lg:max-w-none lg:translate-x-0 h-screen bg-sidebar border-r border-border flex flex-col shrink-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
     >
       <div className="relative px-6 pt-7 pb-6 border-b border-border flex flex-col items-center">
         <button onClick={onClose} className="lg:hidden absolute right-3 top-3 p-2 text-tertiary hover:text-primary text-2xl leading-none" aria-label="Close menu">×</button>

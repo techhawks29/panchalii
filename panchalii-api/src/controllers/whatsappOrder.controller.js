@@ -5,10 +5,14 @@ const WhatsappOrder = require('../models/whatsappOrder.model');
 const emailService = require('../services/email.service');
 const { paginate } = require('../utils/paginate');
 const ApiError = require('../utils/ApiError');
+const inventory = require('../services/inventory.service');
 
-// Same rule as checkout (me.controller placeOrder).
+// Same rule as checkout (me.controller initiatePayment).
 const FREE_SHIPPING_ABOVE = 999;
 const SHIPPING_FEE = 99;
+
+// Statuses where the pieces are spoken for: confirming an order takes them out of stock.
+const ACTIVE_STATUSES = ['confirmed', 'shipped', 'delivered'];
 
 const objectId = Joi.string().hex().length(24);
 
@@ -37,6 +41,7 @@ const validation = {
       staffNote: Joi.string().max(1000).allow(''),
       customerName: Joi.string().max(100).allow(''),
       customerPhone: Joi.string().max(20).allow(''),
+      restock: Joi.boolean(), // on a cancel: put the pieces back in stock (default yes)
     }).min(1),
   },
 };
@@ -87,6 +92,7 @@ const create = async (req, res, next) => {
     if (products.length !== qtyById.size) {
       throw new ApiError(httpStatus.BAD_REQUEST, 'Some sarees in your bag are no longer available. Please refresh your bag.');
     }
+    await inventory.assertAvailable([...qtyById].map(([product, qty]) => ({ product, qty })));
     const byId = new Map(products.map((p) => [String(p._id), p]));
 
     // Prices always come from the catalogue, never from the client.
@@ -139,10 +145,27 @@ const adminList = async (req, res, next) => {
 // PATCH /v1/admin/whatsapp-orders/:id
 const adminUpdate = async (req, res, next) => {
   try {
-    const order = await WhatsappOrder.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true, runValidators: true })
-      .populate('user', 'name email phone')
-      .lean();
-    if (!order) throw new ApiError(httpStatus.NOT_FOUND, 'WhatsApp order not found');
+    const { restock, ...changes } = req.body;
+    const current = await WhatsappOrder.findById(req.params.id).lean();
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, 'WhatsApp order not found');
+
+    // Confirming takes the pieces out of stock. Check first, so staff can tell the customer
+    // before anything changes; nothing is taken out unless every saree has enough.
+    const confirming = ACTIVE_STATUSES.includes(changes.status) && !current.stockDeducted;
+    if (confirming) {
+      await inventory.assertAvailable(current.items.map((i) => ({ product: i.product, qty: i.qty })), { status: httpStatus.CONFLICT });
+    }
+
+    if (Object.keys(changes).length) {
+      await WhatsappOrder.updateOne({ _id: current._id }, { $set: changes }, { runValidators: true });
+    }
+    if (changes.status === 'cancelled') {
+      await inventory.returnForOrder('whatsappOrder', current._id, { restock: restock !== false, userId: req.user._id });
+    } else if (confirming) {
+      await inventory.deductForOrder('whatsappOrder', current._id, { userId: req.user._id });
+    }
+
+    const order = await WhatsappOrder.findById(current._id).populate('user', 'name email phone').lean();
     res.json({ success: true, data: order });
   } catch (err) { next(err); }
 };
